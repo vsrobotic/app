@@ -110,6 +110,13 @@ map.on('load', async () => {
   map.on('moveend', loadVisibleRegions);
 
   await loadIndex();
+  if (state.regions.length){
+    const u = state.regions.reduce((a, r) => [
+      Math.min(a[0], r.bbox[0]), Math.min(a[1], r.bbox[1]),
+      Math.max(a[2], r.bbox[2]), Math.max(a[3], r.bbox[3])
+    ], [180, 90, -180, -90]);
+    map.fitBounds([[u[0], u[1]], [u[2], u[3]]], {padding: 40, duration: 0});
+  }
   loadVisibleRegions();
 });
 

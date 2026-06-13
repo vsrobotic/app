@@ -26,7 +26,24 @@ test/test.js          Enhetstester (node test/test.js)
 exports/              Råeksporter fra Overpass (input til pipelinen)
 ```
 
-## Legge til et nytt fylke (ca. 5 minutter)
+## Hele Norge med én kommando
+
+På din egen maskin (krever bare Python 3, ingen pakker):
+
+```bash
+cd aktivo
+python3 tools/fetch_norway.py        # alle 15 fylker (20–60 min)
+node test/test.js                    # verifiser
+```
+
+Scriptet henter hvert fylke fra Overpass API (identifisert med offisielt
+fylkesnummer), venter høflig mellom spørringer, prøver på nytt ved
+overbelastning, og er gjenopptakbart – fylker som allerede ligger i
+`exports/` hoppes over, så avbrudd er ufarlig. Til slutt kjøres
+`build_dataset.py` automatisk og `data/` er komplett for hele landet.
+Enkeltfylker: `python3 tools/fetch_norway.py trondelag oslo`
+
+## Legge til / oppdatere et fylke manuelt (alternativ)
 
 1. Gå til https://overpass-turbo.eu og kjør denne spørringen – bytt fylkesnavn:
 
