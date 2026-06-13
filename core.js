@@ -96,6 +96,76 @@
     return regions.filter(r => bboxIntersects(r.bbox, viewBbox));
   }
 
+  /* ---------- Oppdag-feed ----------
+     Filosofi: en "perle" er en aktivitet det finnes få av. Vanlige typer
+     (tennis, fotball, treningssenter) grupperes til samlekort. Sjeldne typer
+     (paragliding, cricket, kite) løftes fram som enkeltkort. */
+
+  // Hvor "spesiell" en type er, uavhengig av antall – håndplukket smaksprofil.
+  const RARITY_BOOST = {
+    free_flying: 3, parachuting: 3, kitesurfing: 3, cliff_diving: 3, cricket: 3,
+    baseball: 2.5, climbing_adventure: 2.5, escape_game: 2.5, motocross: 2,
+    archery: 2, water_park: 2, trampoline_park: 2, disc_golf: 2, motor: 2,
+    ski_jumping: 2, biathlon: 2, parkour: 2, rowing: 1.8, model_aerodrome: 1.8,
+    bowling: 1.5, '10pin': 1.5, ice_rink: 1.5, climbing: 1.5, horse_riding: 1.2,
+    equestrian: 1.2, skateboard: 1.2, golf: 1.1
+  };
+  // Hverdagslige typer som grupperes i stedet for å fylle feeden.
+  const COMMON_TYPES = new Set([
+    'tennis','pitch','multi','sports_centre','fitness','fitness_centre','fitness_station',
+    'basketball','volleyball','beachvolleyball','handball','team_handball','track',
+    'athletics','running','swimming','table_tennis','marina','boules','soccer'
+  ]);
+
+  /* Bygg feed-kort fra en posisjon. Returnerer en blandet liste:
+     {kind:'gem', venue, dist, score}  og  {kind:'group', type, category, items, nearest} */
+  function buildFeed(venues, lat, lon, opts) {
+    opts = opts || {};
+    const maxM = opts.radiusM || 60000;       // standard 60 km rekkevidde
+    const counts = {};
+    for (const v of venues) counts[v.type] = (counts[v.type] || 0) + 1;
+
+    // alt innen rekkevidde, med avstand
+    const near = [];
+    for (const v of venues) {
+      if (v.quality === 'svak') continue;     // perler trenger navn
+      const d = haversineM(lat, lon, v.lat, v.lon);
+      if (d <= maxM) near.push({ v, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+
+    const BAD_NAME = /ikke bruk|do not use|fixme|gammel|nedlagt/i;
+    const gems = [], groupsByType = {};
+    const seenGemTypes = {};
+    for (const { v, d } of near) {
+      if (v.name && BAD_NAME.test(v.name)) continue;
+      const common = COMMON_TYPES.has(v.type);
+      if (common) {
+        (groupsByType[v.type] || (groupsByType[v.type] = [])).push({ v, d });
+        continue;
+      }
+      // sjeldenhet: få av typen + nærhet + smaksboost; maks 2 per type i toppen
+      const rarity = 1 / Math.log2((counts[v.type] || 1) + 2);
+      const prox = 1 - Math.min(d, maxM) / maxM;
+      const boost = RARITY_BOOST[v.type] || 1;
+      const cap = (seenGemTypes[v.type] = (seenGemTypes[v.type] || 0) + 1);
+      const score = (rarity * 2 + prox) * boost / (cap > 1 ? cap : 1);
+      gems.push({ kind: 'gem', venue: v, dist: d, score });
+    }
+    gems.sort((a, b) => b.score - a.score);
+
+    const groups = Object.entries(groupsByType)
+      .map(([type, items]) => ({
+        kind: 'group', type, category: items[0].v.category,
+        count: items.length, nearest: items[0].d,
+        items: items.slice(0, 12).map(x => x.v)
+      }))
+      .sort((a, b) => a.nearest - b.nearest);
+
+    return { gems, groups };
+  }
+
   return { TYPE_NO, CATS, typeLabel, norm, searchKey, searchVenues,
-           haversineM, nearest, fmtDist, bboxIntersects, regionsForView };
+           haversineM, nearest, fmtDist, bboxIntersects, regionsForView,
+           RARITY_BOOST, COMMON_TYPES, buildFeed };
 });

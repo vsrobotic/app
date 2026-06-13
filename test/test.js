@@ -90,4 +90,42 @@ ok('datakvalitet: ingen venues mangler koordinat eller kategori', () => {
   }
 });
 
+ok('feed: perler er sjeldne typer, ikke tennis/fotball', () => {
+  const f = C.buildFeed(venues, 59.2671, 10.4076); // Tønsberg
+  assert.ok(f.gems.length >= 5, 'fikk ' + f.gems.length + ' perler');
+  for (const g of f.gems) assert.ok(!C.COMMON_TYPES.has(g.venue.type),
+    'vanlig type lekket inn i perler: ' + g.venue.type);
+});
+
+ok('feed: paragliding/kite/cricket havner blant topp-perlene', () => {
+  const f = C.buildFeed(venues, 59.2671, 10.4076);
+  const topTypes = new Set(f.gems.slice(0, 15).map(g => g.venue.type));
+  const special = ['free_flying','kitesurfing','cricket','disc_golf','climbing_adventure'];
+  assert.ok(special.some(t => topTypes.has(t)),
+    'ingen kjente perler i topp 15: ' + [...topTypes].join(', '));
+});
+
+ok('feed: vanlige typer grupperes med antall', () => {
+  const f = C.buildFeed(venues, 59.2671, 10.4076);
+  assert.ok(f.groups.length >= 3);
+  const tennis = f.groups.find(g => g.type === 'tennis');
+  assert.ok(tennis && tennis.count > 1, 'tennis bør være et samlekort med flere');
+  for (let i = 1; i < f.groups.length; i++)
+    assert.ok(f.groups[i].nearest >= f.groups[i-1].nearest, 'grupper sortert på nærhet');
+});
+
+ok('feed: perler sortert på score (synkende)', () => {
+  const f = C.buildFeed(venues, 59.2671, 10.4076);
+  for (let i = 1; i < f.gems.length; i++)
+    assert.ok(f.gems[i].score <= f.gems[i-1].score);
+});
+
+ok('feed: radius begrenser utvalget', () => {
+  const wide = C.buildFeed(venues, 59.2671, 10.4076, { radiusM: 60000 });
+  const tight = C.buildFeed(venues, 59.2671, 10.4076, { radiusM: 3000 });
+  const wideN = wide.gems.length + wide.groups.reduce((s,g)=>s+g.count,0);
+  const tightN = tight.gems.length + tight.groups.reduce((s,g)=>s+g.count,0);
+  assert.ok(tightN < wideN, `3km (${tightN}) bør gi færre enn 60km (${wideN})`);
+});
+
 console.log('\nAlle ' + n + ' tester besto.');

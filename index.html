@@ -105,9 +105,75 @@ nav::-webkit-scrollbar{display:none}
   border:1px solid var(--line); border-radius:10px; padding:9px 16px; font-size:13.5px; color:var(--text);
   opacity:0; pointer-events:none; transition:opacity .2s}
 #toast.show{opacity:1}
+
+/* ---------- Oppdag-fane ---------- */
+#discover{position:absolute; inset:0; z-index:4; background:var(--bg); overflow-y:auto;
+  padding:calc(60px + env(safe-area-inset-top)) 16px calc(80px + env(safe-area-inset-bottom)); display:none}
+#discover.active{display:block}
+#map-view{position:absolute; inset:0; display:none}
+#map-view.active{display:block}
+.disc-hero{margin:4px 2px 18px}
+.disc-hero h2{font-family:'Fraunces',serif; font-weight:650; font-size:26px; line-height:1.12; margin-bottom:4px}
+.disc-hero p{color:var(--muted); font-size:14px}
+.disc-loc{display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:8px 13px;
+  background:var(--panel); border:1px solid var(--line); border-radius:999px; font-size:13px; cursor:pointer}
+.disc-loc .pin{width:8px; height:8px; border-radius:50%; background:var(--accent)}
+.sec-title{font-size:13px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
+  margin:22px 2px 11px; display:flex; align-items:center; gap:8px}
+.sec-title::after{content:''; flex:1; height:1px; background:var(--line)}
+
+.gem-grid{display:grid; grid-template-columns:1fr 1fr; gap:11px}
+@media (min-width:620px){ .gem-grid{grid-template-columns:1fr 1fr 1fr} }
+.gem{position:relative; border-radius:16px; padding:15px 14px 13px; min-height:128px; cursor:pointer;
+  border:1px solid var(--line); background:var(--panel); overflow:hidden; display:flex; flex-direction:column;
+  transition:transform .12s ease, border-color .12s}
+.gem:active{transform:scale(.98)}
+.gem:hover{border-color:var(--gemc)}
+.gem .glow{position:absolute; inset:0; opacity:.14; background:radial-gradient(120% 90% at 80% 0%, var(--gemc), transparent 65%)}
+.gem .ico{font-size:22px; line-height:1; margin-bottom:auto; position:relative; z-index:1}
+.gem .ty{position:relative; z-index:1; font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+  color:var(--gemc); font-weight:600; margin-bottom:3px}
+.gem .nm{position:relative; z-index:1; font-family:'Fraunces',serif; font-weight:650; font-size:16.5px; line-height:1.16}
+.gem .di{position:relative; z-index:1; margin-top:7px; font-size:12.5px; color:var(--muted)}
+
+.grp-row{display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; padding-bottom:4px; margin:0 -16px; padding-left:16px; padding-right:16px}
+.grp-row::-webkit-scrollbar{display:none}
+.grp{flex:0 0 auto; width:140px; border-radius:14px; padding:13px; cursor:pointer;
+  background:var(--panel); border:1px solid var(--line); transition:border-color .12s}
+.grp:hover{border-color:var(--grpc)}
+.grp .ico{font-size:20px; margin-bottom:8px}
+.grp .nm{font-size:14px; font-weight:600; line-height:1.2}
+.grp .mt{font-size:12px; color:var(--muted); margin-top:5px}
+.grp .mt b{color:var(--grpc); font-variant-numeric:tabular-nums}
+
+#disc-empty{text-align:center; color:var(--muted); padding:50px 20px; font-size:14.5px; line-height:1.5}
+#disc-empty button{margin-top:14px; padding:11px 18px; border-radius:12px; border:1px solid var(--accent);
+  background:var(--accent); color:#1a0d04; font-weight:600; cursor:pointer}
+
+/* ---------- bunnmeny ---------- */
+#tabbar{position:absolute; left:0; right:0; bottom:0; z-index:10; display:flex;
+  background:var(--panel); border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom)}
+#tabbar button{flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:9px 0 8px;
+  background:none; border:none; cursor:pointer; color:var(--muted); font-size:11px; font-weight:500}
+#tabbar button.active{color:var(--accent)}
+#tabbar .tb-ico{font-size:19px; line-height:1}
+/* skjul kart-UI når kartfanen ikke er aktiv */
+body.tab-discover header, body.tab-discover nav{display:none}
 </style>
 </head>
-<body>
+<body class="tab-discover">
+
+<section id="discover" class="active">
+  <div class="disc-hero">
+    <h2>Hva har du lyst til å gjøre?</h2>
+    <p>Skjulte perler og aktiviteter i nærheten din.</p>
+    <button class="disc-loc" id="disc-loc"><span class="pin"></span><span id="disc-loc-txt">Bruk min posisjon</span></button>
+  </div>
+  <div id="disc-body"></div>
+</section>
+
+<div id="map-view">
 <div id="map"></div>
 
 <header>
@@ -122,6 +188,7 @@ nav::-webkit-scrollbar{display:none}
 </header>
 
 <nav id="chips" aria-label="Kategorifilter"></nav>
+</div><!-- /map-view -->
 
 <section id="sheet" class="sheet" role="dialog" aria-label="Stedsinformasjon">
   <div class="grab"></div>
@@ -141,6 +208,11 @@ nav::-webkit-scrollbar{display:none}
 </section>
 
 <div id="toast" role="status"></div>
+
+<nav id="tabbar" aria-label="Hovedmeny">
+  <button id="tab-discover" class="active" aria-label="Oppdag"><span class="tb-ico">✦</span>Oppdag</button>
+  <button id="tab-map" aria-label="Kart"><span class="tb-ico">◍</span>Kart</button>
+</nav>
 
 <script src="core.js"></script>
 <script src="app.js"></script>

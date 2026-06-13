@@ -77,7 +77,10 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
 const geo = new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:true}, trackUserLocation:true});
 map.addControl(geo, 'top-right');
-geo.on('geolocate', e => { state.userPos = {lat:e.coords.latitude, lon:e.coords.longitude}; });
+geo.on('geolocate', e => {
+  state.userPos = {lat:e.coords.latitude, lon:e.coords.longitude};
+  const txt = $('disc-loc-txt'); if (txt) txt.textContent = 'Posisjon aktiv';
+});
 
 map.on('load', async () => {
   map.addSource('venues', { type:'geojson', data:{type:'FeatureCollection',features:[]},
@@ -229,3 +232,117 @@ function openNear(){
     { enableHighAccuracy:true, timeout:8000 }
   );
 }
+
+/* ---------- Oppdag-fane ---------- */
+const ICON = {
+  free_flying:'🪂', parachuting:'🪂', kitesurfing:'🪁', cricket:'🏏', baseball:'⚾',
+  climbing_adventure:'🧗', climbing:'🧗', escape_game:'🗝️', motocross:'🏍️', motor:'🏁',
+  archery:'🎯', water_park:'🌊', trampoline_park:'🤸', disc_golf:'🥏', disc_golf_course:'🥏',
+  ski_jumping:'⛷️', biathlon:'🎿', parkour:'🤸', rowing:'🚣', model_aerodrome:'🛩️',
+  bowling:'🎳', '10pin':'🎳', ice_rink:'⛸️', horse_riding:'🐴', equestrian:'🐴',
+  skateboard:'🛹', golf:'⛳', golf_course:'⛳', cliff_diving:'🤿', shooting:'🎯',
+  tennis:'🎾', padel:'🎾', basketball:'🏀', volleyball:'🏐', beachvolleyball:'🏐',
+  handball:'🤾', team_handball:'🤾', football:'⚽', soccer:'⚽', swimming:'🏊',
+  fitness:'💪', fitness_centre:'💪', fitness_station:'💪', table_tennis:'🏓',
+  marina:'⛵', boules:'🎯', sports_centre:'🏟️', multi:'🏟️', pitch:'🏟️', track:'🏃',
+  athletics:'🏃', running:'🏃', gymnastics:'🤸', martial_arts:'🥋', yoga:'🧘',
+  dance:'💃', miniature_golf:'⛳', chess:'♟️', scout:'⚜️', sport:'🏅'
+};
+const icon = t => ICON[t] || '📍';
+
+const disc = { built:false };
+
+function buildDiscover(){
+  const body = $('disc-body');
+  if (!state.userPos){
+    body.innerHTML = `<div id="disc-empty">Slå på posisjon for å se hva som finnes rundt deg.<br>
+      <button id="disc-empty-btn">Bruk min posisjon</button></div>`;
+    $('disc-empty-btn').onclick = requestDiscoverLocation;
+    return;
+  }
+  if (!state.venues.length){
+    body.innerHTML = `<div id="disc-empty">Laster steder i området …</div>`;
+    return;
+  }
+  const feed = C.buildFeed(state.venues, state.userPos.lat, state.userPos.lon, {radiusM:70000});
+  let html = '';
+  if (feed.gems.length){
+    html += `<div class="sec-title">Skjulte perler i nærheten</div><div class="gem-grid">`;
+    for (const g of feed.gems.slice(0, 12)){
+      const v = g.venue, c = C.CATS[v.category] || C.CATS.annet;
+      html += `<button class="gem" data-i="${v._i}" style="--gemc:${c.color}">
+        <span class="glow"></span>
+        <span class="ico">${icon(v.type)}</span>
+        <span class="ty">${C.typeLabel(v.type)}</span>
+        <span class="nm">${v.name || C.typeLabel(v.type)}</span>
+        <span class="di">${C.fmtDist(g.dist)} unna</span>
+      </button>`;
+    }
+    html += `</div>`;
+  }
+  if (feed.groups.length){
+    html += `<div class="sec-title">Mer i området</div><div class="grp-row">`;
+    for (const g of feed.groups.slice(0, 12)){
+      const c = C.CATS[g.category] || C.CATS.annet;
+      html += `<button class="grp" data-type="${g.type}" style="--grpc:${c.color}">
+        <div class="ico">${icon(g.type)}</div>
+        <div class="nm">${C.typeLabel(g.type)}</div>
+        <div class="mt"><b>${g.count}</b> i nærheten · fra ${C.fmtDist(g.nearest)}</div>
+      </button>`;
+    }
+    html += `</div>`;
+  }
+  if (!html) html = `<div id="disc-empty">Fant ingen registrerte steder i nærheten ennå.</div>`;
+  body.innerHTML = html;
+
+  body.querySelectorAll('.gem').forEach(b => b.onclick = () => {
+    const v = state.venues[+b.dataset.i];
+    showTab('map');
+    map.easeTo({center:[v.lon, v.lat], zoom:14, offset:[0,-90], duration:600});
+    setTimeout(() => openSheet(v), 500);
+  });
+  body.querySelectorAll('.grp').forEach(b => b.onclick = () => {
+    const type = b.dataset.type;
+    // vis bare denne typen på kartet ved å snevre kategorier? enklere: zoom til nærmeste + åpne
+    const near = C.nearest(state.venues, state.userPos.lat, state.userPos.lon, v => v.type === type && visible(v), 1);
+    showTab('map');
+    if (near.length){
+      const v = near[0].venue;
+      map.easeTo({center:[v.lon, v.lat], zoom:12.5, duration:600});
+    }
+  });
+}
+
+function requestDiscoverLocation(){
+  const txt = $('disc-loc-txt'); txt.textContent = 'Henter posisjon …';
+  navigator.geolocation.getCurrentPosition(
+    p => { state.userPos = {lat:p.coords.latitude, lon:p.coords.longitude};
+      txt.textContent = 'Posisjon aktiv';
+      // sørg for at riktig region er lastet før feeden bygges
+      ensureRegionAt(state.userPos.lat, state.userPos.lon).then(buildDiscover); },
+    () => { txt.textContent = 'Bruk min posisjon'; toast('Fikk ikke posisjon – sjekk stedstjenester.'); },
+    { enableHighAccuracy:true, timeout:8000 }
+  );
+}
+
+/* Last regionen som dekker et punkt (for Oppdag uten å flytte kartet). */
+async function ensureRegionAt(lat, lon){
+  const hits = state.regions.filter(r =>
+    r.bbox[0] <= lon && lon <= r.bbox[2] && r.bbox[1] <= lat && lat <= r.bbox[3]);
+  await Promise.all(hits.map(r => loadRegion(r.id, false)));
+}
+
+/* ---------- faner ---------- */
+function showTab(tab){
+  const onMap = tab === 'map';
+  document.body.classList.toggle('tab-discover', !onMap);
+  $('discover').classList.toggle('active', !onMap);
+  $('map-view').classList.toggle('active', onMap);
+  $('tab-discover').classList.toggle('active', !onMap);
+  $('tab-map').classList.toggle('active', onMap);
+  if (onMap){ closeSheets(); setTimeout(() => map.resize(), 60); }
+  else { buildDiscover(); }
+}
+$('tab-discover').onclick = () => showTab('discover');
+$('tab-map').onclick = () => showTab('map');
+$('disc-loc').onclick = requestDiscoverLocation;
